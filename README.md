@@ -1,56 +1,107 @@
-# Welcome to your Expo app 👋
+# LifeStyle
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**Água, café e disciplina.**
 
-## Get started
+O LifeStyle é um aplicativo mobile desenvolvido para ajudar no acompanhamento de hábitos e na organização da rotina pessoal. A proposta é reunir, em um único lugar, registros diários, estudos e metas, com uma interface simples e identidade visual própria.
 
-1. Install dependencies
+## Funcionalidades
 
-   ```bash
-   npm install
-   ```
+- **Água:** registro e acompanhamento do consumo de água.
+- **Café:** registro do consumo de café.
+- **Estudos:** registro de matérias, duração e observações das sessões de estudo.
+- **Metas:** criação, edição, acompanhamento de progresso e exclusão de metas.
+- **Perfil:** edição do nome e seleção de foto pessoal.
+- **Histórico:** consulta dos registros realizados no aplicativo.
 
-2. Start the app
+## Tecnologias utilizadas
 
-   ```bash
-   npx expo start
-   ```
+- React Native
+- Expo SDK 54
+- TypeScript
+- Expo Router
+- AsyncStorage
+- Expo Image Picker
+- JavaScript
+- Git e GitHub
 
-In the output, you'll find options to open the app in a
+## Organização do projeto
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```text
+APP-MOBILE/
+├── src/
+│   ├── app/          # Telas e navegação
+│   ├── context/      # Estado compartilhado
+│   ├── services/     # Persistência e armazenamento
+│   ├── styles/       # Identidade visual e estilos
+│   └── types/        # Tipos e estruturas de dados
+├── assets/           # Recursos visuais
+├── package.json
+└── README.md
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Arquitetura e armazenamento
 
-### Other setup steps
+O aplicativo utiliza o Expo Router para organizar as telas e a navegação.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+O gerenciamento dos dados compartilhados é realizado por meio de Context API, centralizando as informações utilizadas pelas diferentes telas.
 
-## Learn more
+A persistência local é feita com AsyncStorage, permitindo recuperar os dados armazenados quando o aplicativo é aberto novamente.
 
-To learn more about developing your project with Expo, look at the following resources:
+## Identidade visual
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+O LifeStyle utiliza uma interface de tema escuro, com tons de verde e elementos visuais padronizados.
 
-## Join the community
+| Elemento | Cor |
+|---|---|
+| Fundo principal | `#0B0F0C` |
+| Superfície | `#121A13` |
+| Verde principal | `#6B8E23` |
+| Texto principal | `#EAF2E3` |
 
-Join our community of developers creating universal apps.
+## Como executar o projeto
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+### 1. Pré-requisitos
+
+- Node.js
+- npm
+- VS Code
+
+### 2. Clonar o repositório
+
+```bash
+git clone https://github.com/crisrocha24/APP-MOBILE.git
+```
+
+### 3. Entrar na pasta
+
+```bash
+cd APP-MOBILE
+```
+
+### 4. Instalar as dependências
+
+```bash
+npm install
+```
+
+### 5. Iniciar o aplicativo
+
+```bash
+npx expo start
+```
+
+Para executar a versão web:
+
+```bash
+npx expo start --web
+```
+
+## Status do projeto
+
+Projeto em desenvolvimento, com implementação incremental de funcionalidades e organização da arquitetura.
+
+---
+
+Desenvolvido por **Cristina Rocha**.
+
+GitHub: [@crisrocha24](https://github.com/crisrocha24)
