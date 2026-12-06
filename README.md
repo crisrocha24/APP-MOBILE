@@ -1,75 +1,96 @@
 # LifeStyle
 
-**Água, café e disciplina.**
+**Cuide de você. Conquiste mais.**
 
-O LifeStyle é um aplicativo mobile desenvolvido para ajudar no acompanhamento de hábitos e na organização da rotina pessoal. A proposta é reunir, em um único lugar, registros diários, estudos e metas, com uma interface simples e identidade visual própria.
+O LifeStyle é um aplicativo desenvolvido para ajudar no acompanhamento de hábitos diários, organização de metas pessoais e controle da evolução individual.
+
+A proposta é reunir, em um único lugar, ferramentas simples para registrar atividades, acompanhar objetivos e visualizar o próprio progresso.
+
+O projeto está sendo desenvolvido com React Native, Expo e TypeScript, com foco em organização, usabilidade e persistência de dados.
+
+---
+
+## Sobre o projeto
+
+O LifeStyle surgiu da ideia de criar uma ferramenta prática para acompanhar hábitos e incentivar uma rotina mais organizada.
+
+O aplicativo possui uma interface com tema escuro e tons de verde, navegação entre telas e armazenamento local das informações cadastradas.
 
 ## Funcionalidades
 
-- **Água:** registro e acompanhamento do consumo de água.
-- **Café:** registro do consumo de café.
+- **Painel inicial:** visualização de informações e resumos dos registros diários.
+- **Controle de água:** registro da quantidade de água consumida.
+- **Controle de café:** acompanhamento do consumo de café.
 - **Estudos:** registro de matérias, duração e observações das sessões de estudo.
-- **Metas:** criação, edição, acompanhamento de progresso e exclusão de metas.
-- **Perfil:** edição do nome e seleção de foto pessoal.
-- **Histórico:** consulta dos registros realizados no aplicativo.
+- **Metas:** criação, edição, acompanhamento de progresso e exclusão de objetivos.
+- **Histórico:** consulta, filtragem e exclusão de registros anteriores.
+- **Perfil:** edição do nome, inclusão e remoção de foto e identificação do perfil.
+- **Persistência de dados:** armazenamento local para manter as informações entre as sessões.
 
 ## Tecnologias utilizadas
 
-- React Native
-- Expo SDK 54
-- TypeScript
-- Expo Router
-- AsyncStorage
-- Expo Image Picker
-- JavaScript
-- Git e GitHub
+| Tecnologia | Aplicação |
+|---|---|
+| React Native | Construção da interface mobile |
+| Expo | Ambiente de desenvolvimento |
+| TypeScript | Tipagem e organização do código |
+| Expo Router | Navegação entre telas |
+| AsyncStorage | Armazenamento local |
+| React Hooks | Gerenciamento de estados e efeitos |
+| Expo Image Picker | Seleção de imagens |
+| Expo Image Manipulator | Manipulação de imagens |
+| Expo Clipboard | Cópia de informações |
 
-## Organização do projeto
+## Estrutura do projeto
 
 ```text
 APP-MOBILE/
+│
+├── assets/
+│   └── images/
+│
 ├── src/
-│   ├── app/          # Telas e navegação
-│   ├── context/      # Estado compartilhado
-│   ├── services/     # Persistência e armazenamento
-│   ├── styles/       # Identidade visual e estilos
-│   └── types/        # Tipos e estruturas de dados
-├── assets/           # Recursos visuais
+│   ├── app/
+│   │   ├── _layout.tsx
+│   │   ├── index.tsx
+│   │   ├── agua.tsx
+│   │   ├── cafe.tsx
+│   │   ├── estudos.tsx
+│   │   ├── historico.tsx
+│   │   ├── metas.tsx
+│   │   └── perfil.tsx
+│   │
+│   ├── context/
+│   │   └── LifestyleContext.tsx
+│   │
+│   ├── services/
+│   │   └── armazenamento.ts
+│   │
+│   ├── styles/
+│   │   └── tema.ts
+│   │
+│   └── types/
+│       └── index.ts
+│
+├── app.json
 ├── package.json
+├── tsconfig.json
 └── README.md
 ```
-
-## Arquitetura e armazenamento
-
-O aplicativo utiliza o Expo Router para organizar as telas e a navegação.
-
-O gerenciamento dos dados compartilhados é realizado por meio de Context API, centralizando as informações utilizadas pelas diferentes telas.
-
-A persistência local é feita com AsyncStorage, permitindo recuperar os dados armazenados quando o aplicativo é aberto novamente.
-
-## Identidade visual
-
-O LifeStyle utiliza uma interface de tema escuro, com tons de verde e elementos visuais padronizados.
-
-| Elemento | Cor |
-|---|---|
-| Fundo principal | `#0B0F0C` |
-| Superfície | `#121A13` |
-| Verde principal | `#6B8E23` |
-| Texto principal | `#EAF2E3` |
 
 ## Como executar o projeto
 
 ### 1. Pré-requisitos
 
-- Node.js
-- npm
-- VS Code
+- Node.js instalado.
+- npm instalado.
+- Git instalado.
+- Editor de código, como Visual Studio Code.
 
 ### 2. Clonar o repositório
 
 ```bash
-git clone https://github.com/crisrocha24/APP-MOBILE.git
+git clone URL_DO_REPOSITORIO
 ```
 
 ### 3. Entrar na pasta
@@ -84,24 +105,50 @@ cd APP-MOBILE
 npm install
 ```
 
-### 5. Iniciar o aplicativo
+### 5. Executar no navegador
+
+```bash
+npm run web
+```
+
+Para iniciar o ambiente Expo:
 
 ```bash
 npx expo start
 ```
 
-Para executar a versão web:
+## Organização e arquitetura
 
-```bash
-npx expo start --web
-```
+O projeto utiliza uma organização por responsabilidades:
+
+- `app`: concentra as telas e a navegação.
+- `context`: centraliza o estado compartilhado entre as telas.
+- `services`: reúne as operações de armazenamento.
+- `styles`: mantém as definições visuais e cores do aplicativo.
+- `types`: define os tipos utilizados na aplicação.
+
+O armazenamento local é realizado com AsyncStorage, permitindo manter os registros no dispositivo sem depender de um banco de dados remoto.
 
 ## Status do projeto
 
-Projeto em desenvolvimento, com implementação incremental de funcionalidades e organização da arquitetura.
+<em>Em desenvolvimento.</em>
+
+O LifeStyle está em evolução contínua, com implementação de funcionalidades, melhorias de interface, organização do código e documentação.
+
+## Objetivo de desenvolvimento
+
+Este projeto faz parte da minha jornada de aprendizado em Ciência da Computação e desenvolvimento de software.
+
+A construção do LifeStyle permite aplicar na prática conceitos de:
+
+- Desenvolvimento de aplicações mobile.
+- Componentização e reutilização de código.
+- TypeScript e tipagem.
+- Gerenciamento de estados.
+- Navegação entre telas.
+- Persistência de dados.
+- Organização e manutenção de projetos.
 
 ---
 
-Desenvolvido por **Cristina Rocha**.
-
-GitHub: [@crisrocha24](https://github.com/crisrocha24)
+**LifeStyle — Cuide de você. Conquiste mais.**

@@ -1,11 +1,8 @@
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,8 +11,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 
 import { useLifestyle } from "../context/LifestyleContext";
 import {
@@ -24,279 +22,503 @@ import {
   arredondamento,
 } from "../styles/tema";
 
-/*
- * Tela de perfil do LifeStyle.
- * Permite editar o nome e selecionar ou remover
- * a foto pessoal, mantendo o identificador original.
- */
-export default function PerfilScreen() {
-  // Dados e operações compartilhados pelo aplicativo.
-  const { dados, carregando, atualizarPerfil } = useLifestyle();
+// Formata o tempo total de estudo em horas e minutos.
+function formatarDuracao(totalMinutos: number) {
+  const horas = Math.floor(totalMinutos / 60);
+  const minutos = totalMinutos % 60;
 
-  // Estados locais do formulário.
-  const [nome, setNome] = useState("");
-  const [fotoUri, setFotoUri] = useState<string | null>(null);
-  const [salvando, setSalvando] = useState(false);
+  if (horas === 0) return `${minutos} min`;
+  if (minutos === 0) return `${horas} h`;
 
-  /*
-   * Preenche o formulário quando os dados salvos
-   * terminam de ser carregados.
-   */
-  useEffect(() => {
-    if (!carregando) {
-      setNome(dados.perfil.nome);
-      setFotoUri(dados.perfil.fotoUri);
-    }
-  }, [carregando, dados.perfil.nome, dados.perfil.fotoUri]);
+  return `${horas} h ${minutos} min`;
+}
 
-  /*
-   * Abre a galeria do dispositivo para selecionar
-   * uma foto quadrada de perfil.
-   */
+// Cartão reutilizável para apresentar uma estatística.
+function CartaoEstatistica({
+  titulo,
+  valor,
+  descricao,
+}: {
+  titulo: string;
+  valor: string;
+  descricao: string;
+}) {
+  return (
+    <View style={estilos.cartaoEstatistica}>
+      <Text style={estilos.estatisticaTitulo}>{titulo}</Text>
+      <Text style={estilos.estatisticaValor}>{valor}</Text>
+      <Text style={estilos.estatisticaDescricao}>
+        {descricao}
+      </Text>
+    </View>
+  );
+}
+
+export default function Perfil() {
+  const {
+    dados,
+    carregando,
+    erro,
+    atualizarPerfil,
+  } = useLifestyle();
+
+  // Mantém os campos editáveis separados dos dados já salvos.
+  const [nomeEditado, setNomeEditado] = useState("");
+  const [editandoNome, setEditandoNome] = useState(false);
+  const [processandoFoto, setProcessandoFoto] = useState(false);
+
+  const perfil = dados.perfil;
+
+  // Calcula os indicadores usando os registros armazenados.
+  const estatisticas = useMemo(() => {
+    const totalAgua = dados.agua.reduce(
+      (total, registro) =>
+        total + registro.quantidadeMl,
+      0
+    );
+
+    const totalCafe = dados.cafes.reduce(
+      (total, registro) =>
+        total + registro.quantidade,
+      0
+    );
+
+    const totalEstudo = dados.estudos.reduce(
+      (total, registro) =>
+        total + registro.duracaoMinutos,
+      0
+    );
+
+    const metasConcluidas = dados.metas.filter(
+      (meta) => meta.concluida
+    ).length;
+
+    return {
+      totalAgua,
+      totalCafe,
+      totalEstudo,
+      totalMetas: dados.metas.length,
+      metasConcluidas,
+    };
+  }, [dados]);
+
+  const litrosConsumidos = (
+    estatisticas.totalAgua / 1000
+  ).toLocaleString("pt-BR", {
+    maximumFractionDigits: 2,
+  });
+
+  // Abre a galeria e permite escolher uma foto.
   async function selecionarFoto() {
     try {
-      const permissao =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      const resultado =
+        await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ["images"],
+          allowsEditing: true,
+          aspect: [1, 1],
+          quality: 0.8,
+        });
 
-      if (!permissao.granted) {
-        Alert.alert(
-          "Permissão necessária",
-          "Permita o acesso à galeria para escolher uma foto."
-        );
+      if (resultado.canceled || !resultado.assets[0]) {
         return;
       }
 
-      const resultado = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
+      setProcessandoFoto(true);
+
+      const imagemSelecionada = resultado.assets[0];
+
+      // Redimensiona a imagem para reduzir o espaço ocupado.
+      const manipulador =
+        ImageManipulator.ImageManipulator.manipulate(
+          imagemSelecionada.uri
+        );
+
+      manipulador.resize({ width: 600 });
+
+      const imagemProcessada =
+        await manipulador.renderAsync();
+
+      // Gera uma versão JPEG comprimida e em Base64.
+      const imagemSalva = await imagemProcessada.saveAsync({
+        compress: 0.7,
+        format: ImageManipulator.SaveFormat.JPEG,
+        base64: true,
       });
 
-      if (!resultado.canceled) {
-        setFotoUri(resultado.assets[0].uri);
+      if (!imagemSalva.base64) {
+        throw new Error(
+          "Não foi possível converter a imagem."
+        );
       }
-    } catch (erro) {
-      console.error("Erro ao selecionar foto:", erro);
+
+      // A imagem fica independente do arquivo temporário da galeria.
+      const fotoBase64 =
+        `data:image/jpeg;base64,${imagemSalva.base64}`;
+
+      atualizarPerfil(perfil.nome, fotoBase64);
 
       Alert.alert(
-        "Não foi possível selecionar a foto",
-        "Tente novamente."
+        "Foto atualizada",
+        "Sua foto de perfil foi salva com sucesso."
       );
+    } catch (erroFoto) {
+      console.error("Erro ao selecionar foto:", erroFoto);
+
+      Alert.alert(
+        "Não foi possível atualizar a foto",
+        "Tente escolher outra imagem."
+      );
+    } finally {
+      setProcessandoFoto(false);
     }
   }
 
-  /*
-   * Remove a foto selecionada do formulário.
-   * A alteração será persistida ao salvar o perfil.
-   */
-  function removerFoto() {
-    setFotoUri(null);
+  // Solicita confirmação antes de remover a foto.
+  function confirmarRemocaoFoto() {
+    Alert.alert(
+      "Remover foto",
+      "Deseja realmente remover sua foto de perfil?",
+      [
+        {
+          text: "Cancelar",
+          style: "cancel",
+        },
+        {
+          text: "Remover",
+          style: "destructive",
+          onPress: () => {
+            atualizarPerfil(perfil.nome, null);
+          },
+        },
+      ]
+    );
   }
 
-  /*
-   * Valida os campos e atualiza o perfil no contexto.
-   * O salvamento permanente é realizado pelo Provider.
-   */
-  function salvarPerfil() {
-    const nomeFinal = nome.trim();
+  // Inicia a edição do nome.
+  function iniciarEdicaoNome() {
+    setNomeEditado(perfil.nome);
+    setEditandoNome(true);
+  }
+
+  // Salva o nome sem modificar o identificador do usuário.
+  function salvarNome() {
+    const nomeFinal = nomeEditado.trim();
 
     if (!nomeFinal) {
       Alert.alert(
         "Nome obrigatório",
-        "Informe um nome para continuar."
+        "Digite um nome para o seu perfil."
       );
       return;
     }
 
-    try {
-      setSalvando(true);
-      atualizarPerfil(nomeFinal, fotoUri);
+    atualizarPerfil(nomeFinal, perfil.fotoUri);
+    setEditandoNome(false);
 
-      Alert.alert(
-        "Perfil atualizado",
-        "Suas alterações foram salvas.",
-        [
-          {
-            text: "OK",
-            onPress: () => router.back(),
-          },
-        ]
-      );
-    } catch (erro) {
-      console.error("Erro ao atualizar perfil:", erro);
-
-      Alert.alert(
-        "Erro",
-        "Não foi possível atualizar o perfil."
-      );
-    } finally {
-      setSalvando(false);
-    }
+    Alert.alert(
+      "Perfil atualizado",
+      "Seu nome foi salvo com sucesso."
+    );
   }
 
-  // Aguarda a recuperação dos dados armazenados.
-  if (carregando) {
-    return (
-      <SafeAreaView style={estilos.carregando}>
-        <ActivityIndicator
-          size="large"
-          color={cores.verdeClaro}
-        />
-        <Text style={estilos.textoCarregando}>
-          Carregando perfil...
-        </Text>
-      </SafeAreaView>
-    );
+  // Copia o identificador para facilitar seu uso.
+  async function copiarIdentificador() {
+    try {
+      const Clipboard = await import("expo-clipboard");
+      await Clipboard.setStringAsync(perfil.id);
+
+      Alert.alert(
+        "ID copiado",
+        "O identificador do seu perfil foi copiado."
+      );
+    } catch {
+      Alert.alert(
+        "Identificador do perfil",
+        perfil.id
+      );
+    }
   }
 
   return (
     <SafeAreaView style={estilos.container}>
-      <KeyboardAvoidingView
-        style={estilos.flexivel}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={estilos.conteudo}
       >
-        <ScrollView
-          contentContainerStyle={estilos.conteudo}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Cabeçalho da tela. */}
-          <View style={estilos.cabecalho}>
-            <Pressable
-              style={estilos.botaoVoltar}
-              onPress={() => router.back()}
-            >
-              <Text style={estilos.textoVoltar}>‹ Voltar</Text>
-            </Pressable>
-
-            <Text style={estilos.titulo}>Meu perfil</Text>
-
-            <Text style={estilos.subtitulo}>
-              Gerencie suas informações pessoais.
+        {/* Cabeçalho e botão de retorno. */}
+        <View style={estilos.cabecalho}>
+          <Pressable
+            style={estilos.botaoVoltar}
+            onPress={() => router.replace("/")}
+          >
+            <Text style={estilos.textoVoltar}>
+              ‹ Voltar
             </Text>
-          </View>
+          </Pressable>
 
-          {/* Foto e identificação visual do perfil. */}
-          <View style={estilos.cartaoFoto}>
+          <Text style={estilos.titulo}>Meu perfil</Text>
+
+          <Text style={estilos.subtitulo}>
+            Acompanhe sua jornada e suas conquistas.
+          </Text>
+        </View>
+
+        {/* Cartão de identidade do usuário. */}
+        <View style={estilos.cartaoPerfil}>
+          <View style={estilos.areaAvatar}>
+            {perfil.fotoUri ? (
+              <Image
+                source={{ uri: perfil.fotoUri }}
+                style={estilos.avatarImagem}
+              />
+            ) : (
+              <View style={estilos.avatar}>
+                <Text style={estilos.avatarTexto}>
+                  {perfil.nome.charAt(0).toUpperCase() || "U"}
+                </Text>
+              </View>
+            )}
+
             <Pressable
-              style={estilos.areaFoto}
+              style={estilos.botaoFoto}
               onPress={selecionarFoto}
+              disabled={processandoFoto}
             >
-              {fotoUri ? (
-                <Image
-                  source={{ uri: fotoUri }}
-                  style={estilos.foto}
-                />
-              ) : (
-                <View style={estilos.fotoVazia}>
-                  <Text style={estilos.letraFoto}>
-                    {nome.trim().charAt(0).toUpperCase() || "L"}
-                  </Text>
-                </View>
-              )}
-            </Pressable>
-
-            <Pressable onPress={selecionarFoto}>
-              <Text style={estilos.acaoFoto}>
-                Escolher foto
+              <Text style={estilos.textoBotaoFoto}>
+                {processandoFoto
+                  ? "Processando..."
+                  : "Alterar foto"}
               </Text>
             </Pressable>
 
-            {fotoUri && (
-              <Pressable onPress={removerFoto}>
-                <Text style={estilos.removerFoto}>
+            {perfil.fotoUri ? (
+              <Pressable
+                onPress={confirmarRemocaoFoto}
+                style={estilos.botaoRemoverFoto}
+              >
+                <Text style={estilos.textoRemoverFoto}>
                   Remover foto
                 </Text>
               </Pressable>
+            ) : null}
+          </View>
+
+          <View style={estilos.informacoesPerfil}>
+            {editandoNome ? (
+              <>
+                <TextInput
+                  style={estilos.campoNome}
+                  value={nomeEditado}
+                  onChangeText={setNomeEditado}
+                  placeholder="Digite seu nome"
+                  placeholderTextColor={cores.textoSecundario}
+                  maxLength={60}
+                  autoFocus
+                />
+
+                <View style={estilos.acoesNome}>
+                  <Pressable onPress={salvarNome}>
+                    <Text style={estilos.textoSalvar}>
+                      Salvar
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => setEditandoNome(false)}
+                  >
+                    <Text style={estilos.textoCancelar}>
+                      Cancelar
+                    </Text>
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={estilos.nomePerfil}>
+                  {perfil.nome}
+                </Text>
+
+                <Pressable onPress={iniciarEdicaoNome}>
+                  <Text style={estilos.textoEditarNome}>
+                    Editar nome
+                  </Text>
+                </Pressable>
+              </>
             )}
+
+            <Text style={estilos.descricaoPerfil}>
+              Seu espaço de evolução pessoal
+            </Text>
           </View>
 
-          {/* Campo de edição do nome. */}
-          <View style={estilos.secao}>
-            <Text style={estilos.rotulo}>Nome</Text>
-
-            <TextInput
-              style={estilos.campo}
-              value={nome}
-              onChangeText={setNome}
-              placeholder="Digite seu nome"
-              placeholderTextColor={cores.textoSecundario}
-              maxLength={60}
-              autoCapitalize="words"
-              returnKeyType="done"
-            />
+          <View style={estilos.indicadorAtivo}>
+            <View style={estilos.pontoAtivo} />
+            <Text style={estilos.textoAtivo}>Ativo</Text>
           </View>
+        </View>
 
-          {/* Identificador permanente do perfil. */}
-          <View style={estilos.secao}>
-            <Text style={estilos.rotulo}>
-              Identificador do perfil
+        {/* Identificador exclusivo do perfil. */}
+        <View style={estilos.cartaoIdentificador}>
+          <View style={estilos.identificadorCabecalho}>
+            <Text style={estilos.tituloIdentificador}>
+              Identificação do perfil
             </Text>
 
-            <View style={estilos.identificador}>
-              <Text style={estilos.textoIdentificador}>
-                {dados.perfil.id}
+            <Text style={estilos.seloIdentificador}>
+              ID exclusivo
+            </Text>
+          </View>
+
+          <Text style={estilos.textoIdentificador}>
+            {perfil.id}
+          </Text>
+
+          <Pressable
+            style={estilos.botaoCopiar}
+            onPress={copiarIdentificador}
+          >
+            <Text style={estilos.textoBotaoCopiar}>
+              Copiar identificador
+            </Text>
+          </Pressable>
+
+          <Text style={estilos.ajudaIdentificador}>
+            Esse código identifica seu perfil e não muda
+            quando você altera seu nome ou sua foto.
+          </Text>
+        </View>
+
+        {/* Indicadores gerais. */}
+        <View style={estilos.secao}>
+          <Text style={estilos.tituloSecao}>
+            Minha atividade
+          </Text>
+
+          <Text style={estilos.descricaoSecao}>
+            Um resumo de tudo que você já registrou.
+          </Text>
+
+          {carregando ? (
+            <Text style={estilos.mensagem}>
+              Carregando suas informações...
+            </Text>
+          ) : (
+            <View style={estilos.gradeEstatisticas}>
+              <CartaoEstatistica
+                titulo="Água"
+                valor={`${litrosConsumidos} L`}
+                descricao={`${dados.agua.length} registros`}
+              />
+
+              <CartaoEstatistica
+                titulo="Café"
+                valor={`${estatisticas.totalCafe}`}
+                descricao="Porções registradas"
+              />
+
+              <CartaoEstatistica
+                titulo="Estudos"
+                valor={formatarDuracao(
+                  estatisticas.totalEstudo
+                )}
+                descricao={`${dados.estudos.length} sessões`}
+              />
+
+              <CartaoEstatistica
+                titulo="Metas"
+                valor={`${estatisticas.metasConcluidas}/${estatisticas.totalMetas}`}
+                descricao="Metas concluídas"
+              />
+            </View>
+          )}
+        </View>
+
+        {/* Informações sobre o funcionamento do aplicativo. */}
+        <View style={estilos.secao}>
+          <Text style={estilos.tituloSecao}>
+            Sobre o LifeStyle
+          </Text>
+
+          <View style={estilos.cartaoInformacoes}>
+            <View style={estilos.linhaInformacao}>
+              <Text style={estilos.rotuloInformacao}>
+                Aplicativo
+              </Text>
+              <Text style={estilos.valorInformacao}>
+                LifeStyle
               </Text>
             </View>
 
-            <Text style={estilos.ajuda}>
-              Esse identificador é único e não pode ser editado.
-            </Text>
-          </View>
+            <View style={estilos.divisor} />
 
-          {/* Ação para salvar as alterações. */}
-          <Pressable
-            style={[
-              estilos.botaoSalvar,
-              salvando && estilos.botaoDesabilitado,
-            ]}
-            onPress={salvarPerfil}
-            disabled={salvando}
-          >
-            {salvando ? (
-              <ActivityIndicator color={cores.branco} />
-            ) : (
-              <Text style={estilos.textoBotaoSalvar}>
-                Salvar alterações
+            <View style={estilos.linhaInformacao}>
+              <Text style={estilos.rotuloInformacao}>
+                Objetivo
               </Text>
-            )}
-          </Pressable>
-        </ScrollView>
-      </KeyboardAvoidingView>
+              <Text style={estilos.valorInformacao}>
+                Organização pessoal
+              </Text>
+            </View>
+
+            <View style={estilos.divisor} />
+
+            <View style={estilos.linhaInformacao}>
+              <Text style={estilos.rotuloInformacao}>
+                Armazenamento
+              </Text>
+              <Text style={estilos.valorInformacao}>
+                Local no dispositivo
+              </Text>
+            </View>
+
+            <View style={estilos.divisor} />
+
+            <View style={estilos.linhaInformacao}>
+              <Text style={estilos.rotuloInformacao}>
+                Tempo de estudo
+              </Text>
+              <Text style={estilos.valorInformacao}>
+                {formatarDuracao(estatisticas.totalEstudo)}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Mensagem final da tela. */}
+        <View style={estilos.cartaoMensagem}>
+          <Text style={estilos.mensagemTitulo}>
+            Sua jornada, seu ritmo.
+          </Text>
+
+          <Text style={estilos.mensagemDescricao}>
+            Pequenas atitudes, acompanhadas todos os dias,
+            podem fazer parte de grandes mudanças.
+          </Text>
+        </View>
+
+        {erro ? (
+          <Text style={estilos.mensagemErro}>
+            {erro}
+          </Text>
+        ) : null}
+
+        <Text style={estilos.rodape}>
+          LifeStyle · Organização e evolução pessoal
+        </Text>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
-/*
- * Estilos da tela.
- * Utilizam a identidade visual centralizada do LifeStyle.
- */
 const estilos = StyleSheet.create({
-  flexivel: {
-    flex: 1,
-  },
-
   container: {
     flex: 1,
     backgroundColor: cores.fundo,
   },
 
-  carregando: {
-    flex: 1,
-    backgroundColor: cores.fundo,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  textoCarregando: {
-    color: cores.textoSecundario,
-    marginTop: espacamento.medio,
-  },
-
   conteudo: {
     padding: espacamento.grande,
-    paddingBottom: espacamento.extraGrande,
+    paddingBottom: 40,
   },
 
   cabecalho: {
@@ -305,136 +527,352 @@ const estilos = StyleSheet.create({
 
   botaoVoltar: {
     alignSelf: "flex-start",
-    paddingVertical: espacamento.pequeno,
+    paddingVertical: 8,
     marginBottom: espacamento.medio,
   },
 
   textoVoltar: {
     color: cores.verdeClaro,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "600",
   },
 
   titulo: {
     color: cores.texto,
-    fontSize: 28,
+    fontSize: 30,
     fontWeight: "bold",
   },
 
   subtitulo: {
     color: cores.textoSecundario,
-    fontSize: 14,
-    marginTop: espacamento.pequeno,
+    fontSize: 15,
+    marginTop: 8,
   },
 
-  cartaoFoto: {
+  cartaoPerfil: {
     backgroundColor: cores.superficie,
-    borderRadius: arredondamento.grande,
     borderWidth: 1,
     borderColor: cores.borda,
+    borderRadius: arredondamento.grande,
+    padding: espacamento.medio,
+    flexDirection: "row",
     alignItems: "center",
-    padding: espacamento.grande,
-    marginBottom: espacamento.grande,
-  },
-
-  areaFoto: {
     marginBottom: espacamento.medio,
+    flexWrap: "wrap",
+    gap: 12,
   },
 
-  foto: {
-    width: 116,
-    height: 116,
-    borderRadius: 58,
-    borderWidth: 3,
-    borderColor: cores.verde,
+  areaAvatar: {
+    alignItems: "center",
+    width: 100,
   },
 
-  fotoVazia: {
-    width: 116,
-    height: 116,
-    borderRadius: 58,
+  avatar: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     backgroundColor: cores.superficieClara,
-    borderWidth: 3,
+    borderWidth: 1,
     borderColor: cores.verde,
     alignItems: "center",
     justifyContent: "center",
   },
 
-  letraFoto: {
+  avatarImagem: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 2,
+    borderColor: cores.verde,
+  },
+
+  avatarTexto: {
     color: cores.verdeClaro,
-    fontSize: 46,
+    fontSize: 30,
     fontWeight: "bold",
   },
 
-  acaoFoto: {
+  botaoFoto: {
+    backgroundColor: cores.superficieClara,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    borderRadius: arredondamento.pequeno,
+    marginTop: 9,
+  },
+
+  textoBotaoFoto: {
     color: cores.verdeClaro,
-    fontSize: 15,
+    fontSize: 11,
     fontWeight: "600",
   },
 
-  removerFoto: {
+  botaoRemoverFoto: {
+    marginTop: 8,
+    padding: 3,
+  },
+
+  textoRemoverFoto: {
     color: cores.erro,
+    fontSize: 10,
+  },
+
+  informacoesPerfil: {
+    flex: 1,
+    minWidth: 130,
+  },
+
+  nomePerfil: {
+    color: cores.texto,
+    fontSize: 19,
+    fontWeight: "bold",
+  },
+
+  campoNome: {
+    color: cores.texto,
+    backgroundColor: cores.superficieClara,
+    borderWidth: 1,
+    borderColor: cores.verde,
+    borderRadius: arredondamento.pequeno,
+    paddingHorizontal: 9,
+    paddingVertical: 8,
+    fontSize: 14,
+  },
+
+  acoesNome: {
+    flexDirection: "row",
+    gap: 14,
+    marginTop: 9,
+  },
+
+  textoSalvar: {
+    color: cores.verdeClaro,
+    fontSize: 12,
+    fontWeight: "bold",
+  },
+
+  textoCancelar: {
+    color: cores.textoSecundario,
+    fontSize: 12,
+  },
+
+  textoEditarNome: {
+    color: cores.verdeClaro,
+    fontSize: 12,
+    marginTop: 5,
+    fontWeight: "600",
+  },
+
+  descricaoPerfil: {
+    color: cores.textoSecundario,
+    fontSize: 11,
+    marginTop: 7,
+  },
+
+  indicadorAtivo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+
+  pontoAtivo: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: cores.verdeClaro,
+  },
+
+  textoAtivo: {
+    color: cores.verdeClaro,
+    fontSize: 11,
+  },
+
+  cartaoIdentificador: {
+    backgroundColor: cores.superficie,
+    borderWidth: 1,
+    borderColor: cores.borda,
+    borderRadius: arredondamento.medio,
+    padding: espacamento.medio,
+    marginBottom: espacamento.grande,
+  },
+
+  identificadorCabecalho: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+
+  tituloIdentificador: {
+    color: cores.texto,
+    fontSize: 14,
+    fontWeight: "bold",
+  },
+
+  seloIdentificador: {
+    color: cores.verdeClaro,
+    fontSize: 10,
+    backgroundColor: cores.superficieClara,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+
+  textoIdentificador: {
+    color: cores.verdeClaro,
     fontSize: 13,
-    marginTop: espacamento.medio,
+    fontWeight: "600",
+    marginTop: 15,
+    letterSpacing: 0.5,
+  },
+
+  botaoCopiar: {
+    alignSelf: "flex-start",
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    backgroundColor: cores.superficieClara,
+    borderRadius: arredondamento.pequeno,
+    marginTop: 12,
+  },
+
+  textoBotaoCopiar: {
+    color: cores.texto,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+
+  ajudaIdentificador: {
+    color: cores.textoSecundario,
+    fontSize: 11,
+    lineHeight: 17,
+    marginTop: 11,
   },
 
   secao: {
     marginBottom: espacamento.grande,
   },
 
-  rotulo: {
+  tituloSecao: {
     color: cores.texto,
-    fontSize: 15,
-    fontWeight: "600",
-    marginBottom: espacamento.pequeno,
+    fontSize: 20,
+    fontWeight: "bold",
   },
 
-  campo: {
+  descricaoSecao: {
+    color: cores.textoSecundario,
+    fontSize: 13,
+    marginTop: 6,
+    marginBottom: espacamento.medio,
+  },
+
+  gradeEstatisticas: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+  },
+
+  cartaoEstatistica: {
+    width: "48%",
+    flexGrow: 1,
     backgroundColor: cores.superficie,
+    borderRadius: arredondamento.medio,
     borderWidth: 1,
     borderColor: cores.borda,
-    borderRadius: arredondamento.medio,
-    color: cores.texto,
-    fontSize: 16,
     padding: espacamento.medio,
+    minHeight: 112,
+    justifyContent: "center",
   },
 
-  identificador: {
-    backgroundColor: cores.superficie,
-    borderWidth: 1,
-    borderColor: cores.borda,
-    borderRadius: arredondamento.medio,
-    padding: espacamento.medio,
-  },
-
-  textoIdentificador: {
-    color: cores.verdeClaro,
+  estatisticaTitulo: {
+    color: cores.textoSecundario,
     fontSize: 13,
   },
 
-  ajuda: {
-    color: cores.textoSecundario,
-    fontSize: 12,
-    marginTop: espacamento.pequeno,
-  },
-
-  botaoSalvar: {
-    backgroundColor: cores.verde,
-    borderRadius: arredondamento.medio,
-    padding: espacamento.medio,
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 52,
-    marginTop: espacamento.pequeno,
-  },
-
-  botaoDesabilitado: {
-    opacity: 0.6,
-  },
-
-  textoBotaoSalvar: {
-    color: cores.branco,
-    fontSize: 16,
+  estatisticaValor: {
+    color: cores.verdeClaro,
+    fontSize: 23,
     fontWeight: "bold",
+    marginTop: 8,
+  },
+
+  estatisticaDescricao: {
+    color: cores.textoSecundario,
+    fontSize: 11,
+    marginTop: 5,
+  },
+
+  cartaoInformacoes: {
+    backgroundColor: cores.superficie,
+    borderWidth: 1,
+    borderColor: cores.borda,
+    borderRadius: arredondamento.medio,
+    paddingHorizontal: espacamento.medio,
+    marginTop: espacamento.medio,
+  },
+
+  linhaInformacao: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 17,
+    gap: 10,
+  },
+
+  rotuloInformacao: {
+    color: cores.textoSecundario,
+    fontSize: 13,
+    flex: 1,
+  },
+
+  valorInformacao: {
+    color: cores.texto,
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "right",
+    flex: 1,
+  },
+
+  divisor: {
+    height: 1,
+    backgroundColor: cores.borda,
+  },
+
+  cartaoMensagem: {
+    backgroundColor: cores.superficieClara,
+    borderRadius: arredondamento.medio,
+    padding: espacamento.grande,
+    borderLeftWidth: 3,
+    borderLeftColor: cores.verde,
+  },
+
+  mensagemTitulo: {
+    color: cores.verdeClaro,
+    fontSize: 18,
+    fontWeight: "bold",
+  },
+
+  mensagemDescricao: {
+    color: cores.textoSecundario,
+    fontSize: 13,
+    lineHeight: 21,
+    marginTop: 9,
+  },
+
+  mensagem: {
+    color: cores.textoSecundario,
+    paddingVertical: 20,
+  },
+
+  mensagemErro: {
+    color: cores.erro,
+    fontSize: 13,
+    marginTop: 15,
+  },
+
+  rodape: {
+    color: cores.textoSecundario,
+    fontSize: 11,
+    textAlign: "center",
+    marginTop: espacamento.grande,
   },
 });

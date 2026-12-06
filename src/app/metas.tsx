@@ -1,8 +1,9 @@
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -12,29 +13,23 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
 
 import { useLifestyle } from "../context/LifestyleContext";
-import type { CategoriaMeta, Meta } from "../types";
-
-/*
- * Cores utilizadas na identidade visual do LifeStyle.
- */
-const CORES = {
-  fundo: "#0B0F0C",
-  superficie: "#121A13",
-  superficieClara: "#1B241E",
-  verde: "#6B8E23",
-  verdeClaro: "#A5C98C",
-  texto: "#EAF2E3",
-  textoSecundario: "#A0AA9A",
-  borda: "#29352A",
-  vermelho: "#D97777",
-};
+import {
+  CategoriaMeta,
+  Meta,
+} from "../types";
+import {
+  cores,
+  espacamento,
+  arredondamento,
+} from "../styles/tema";
 
 /*
  * Categorias disponíveis para organizar as metas.
  */
-const CATEGORIAS: {
+const categorias: {
   valor: CategoriaMeta;
   titulo: string;
 }[] = [
@@ -45,42 +40,47 @@ const CATEGORIAS: {
 ];
 
 /*
- * Retorna a quantidade sugerida para cada atualização
- * de progresso, de acordo com a categoria da meta.
+ * Opções de filtro apresentadas na tela.
  */
-function obterIncremento(categoria: CategoriaMeta): number {
-  switch (categoria) {
-    case "agua":
-      return 250;
-    case "cafe":
-      return 1;
-    case "estudos":
-      return 15;
-    default:
-      return 1;
-  }
+const filtros: {
+  valor: "todas" | CategoriaMeta;
+  titulo: string;
+}[] = [
+  { valor: "todas", titulo: "Todas" },
+  { valor: "agua", titulo: "Água" },
+  { valor: "cafe", titulo: "Café" },
+  { valor: "estudos", titulo: "Estudos" },
+  { valor: "geral", titulo: "Geral" },
+];
+
+/*
+ * Converte os nomes das categorias em textos
+ * mais amigáveis para apresentação.
+ */
+function nomeCategoria(categoria: CategoriaMeta): string {
+  return (
+    categorias.find((item) => item.valor === categoria)?.titulo ??
+    "Geral"
+  );
 }
 
 /*
  * Formata a data de criação da meta.
  */
 function formatarData(data: string): string {
-  const dataFormatada = new Date(data);
+  const dataConvertida = new Date(data);
 
-  if (Number.isNaN(dataFormatada.getTime())) {
-    return "Data não disponível";
-  }
-
-  return dataFormatada.toLocaleDateString("pt-BR");
+  return dataConvertida.toLocaleDateString("pt-BR");
 }
 
 /*
- * Tela responsável pelo cadastro e acompanhamento das metas.
+ * Tela de gerenciamento das metas pessoais.
  */
-export default function MetasScreen() {
+export default function Metas() {
   const {
     dados,
     carregando,
+    erro,
     adicionarMeta,
     atualizarMeta,
     atualizarProgressoMeta,
@@ -88,31 +88,48 @@ export default function MetasScreen() {
   } = useLifestyle();
 
   /*
-   * Estados utilizados no formulário.
+   * Controla os filtros, o formulário e os campos editáveis.
    */
+  const [filtro, setFiltro] = useState<"todas" | CategoriaMeta>(
+    "todas"
+  );
+
+  const [modalVisivel, setModalVisivel] = useState(false);
+  const [metaEditando, setMetaEditando] = useState<Meta | null>(null);
+
   const [titulo, setTitulo] = useState("");
   const [descricao, setDescricao] = useState("");
   const [categoria, setCategoria] = useState<CategoriaMeta>("geral");
   const [objetivo, setObjetivo] = useState("");
   const [unidade, setUnidade] = useState("");
+  const [progresso, setProgresso] = useState("0");
 
   /*
-   * Guarda o identificador da meta que está sendo editada.
-   * Quando estiver vazio, o formulário será utilizado para cadastro.
+   * Calcula os totais das metas cadastradas.
    */
-  const [metaEmEdicao, setMetaEmEdicao] = useState<string | null>(null);
+  const resumo = useMemo(() => {
+    const concluidas = dados.metas.filter(
+      (meta) => meta.concluida
+    ).length;
+
+    return {
+      total: dados.metas.length,
+      concluidas,
+      ativas: dados.metas.length - concluidas,
+    };
+  }, [dados.metas]);
 
   /*
-   * Recupera as metas cadastradas no contexto.
+   * Aplica o filtro selecionado sem alterar os dados originais.
    */
-  const metas = dados.metas;
-
-  const totalMetas = metas.length;
-  const metasConcluidas = metas.filter((meta) => meta.concluida).length;
-  const metasPendentes = totalMetas - metasConcluidas;
+  const metasFiltradas = useMemo(() => {
+    return dados.metas.filter((meta) => {
+      return filtro === "todas" || meta.categoria === filtro;
+    });
+  }, [dados.metas, filtro]);
 
   /*
-   * Limpa os campos e encerra o modo de edição.
+   * Limpa os campos do formulário.
    */
   function limparFormulario() {
     setTitulo("");
@@ -120,75 +137,118 @@ export default function MetasScreen() {
     setCategoria("geral");
     setObjetivo("");
     setUnidade("");
-    setMetaEmEdicao(null);
+    setProgresso("0");
+    setMetaEditando(null);
   }
 
   /*
-   * Valida os dados e cadastra ou atualiza uma meta.
+   * Abre o formulário para cadastrar uma nova meta.
    */
-  function salvarMeta() {
-    const tituloLimpo = titulo.trim();
-    const unidadeLimpa = unidade.trim();
-    const objetivoNumerico = Number(objetivo.replace(",", "."));
-
-    if (!tituloLimpo) {
-      Alert.alert("Atenção", "Informe um título para sua meta.");
-      return;
-    }
-
-    if (!Number.isFinite(objetivoNumerico) || objetivoNumerico <= 0) {
-      Alert.alert("Atenção", "Informe um objetivo maior que zero.");
-      return;
-    }
-
-    if (!Number.isInteger(objetivoNumerico)) {
-      Alert.alert("Atenção", "Informe um objetivo em número inteiro.");
-      return;
-    }
-
-    if (!unidadeLimpa) {
-      Alert.alert("Atenção", "Informe a unidade da sua meta.");
-      return;
-    }
-
-    const dadosMeta = {
-      titulo: tituloLimpo,
-      descricao: descricao.trim(),
-      categoria,
-      objetivo: objetivoNumerico,
-      unidade: unidadeLimpa,
-    };
-
-    if (metaEmEdicao) {
-      atualizarMeta(metaEmEdicao, dadosMeta);
-      Alert.alert("Meta atualizada", "Suas alterações foram salvas.");
-    } else {
-      adicionarMeta(dadosMeta);
-      Alert.alert("Meta cadastrada", "Sua nova meta foi adicionada.");
-    }
-
+  function abrirCadastro() {
     limparFormulario();
+    setModalVisivel(true);
   }
 
   /*
    * Preenche o formulário com os dados da meta selecionada.
    */
-  function iniciarEdicao(meta: Meta) {
-    setMetaEmEdicao(meta.id);
+  function abrirEdicao(meta: Meta) {
+    setMetaEditando(meta);
     setTitulo(meta.titulo);
     setDescricao(meta.descricao);
     setCategoria(meta.categoria);
     setObjetivo(String(meta.objetivo));
     setUnidade(meta.unidade);
+    setProgresso(String(meta.progresso));
+    setModalVisivel(true);
   }
 
   /*
-   * Solicita confirmação antes de excluir uma meta.
+   * Valida os campos e salva uma meta nova ou editada.
+   */
+  function salvarFormulario() {
+    const tituloLimpo = titulo.trim();
+    const descricaoLimpa = descricao.trim();
+    const unidadeLimpa = unidade.trim();
+
+    const objetivoNumerico = Number(objetivo.replace(",", "."));
+    const progressoNumerico = Number(progresso.replace(",", "."));
+
+    if (!tituloLimpo) {
+      Alert.alert("Campo obrigatório", "Informe o título da meta.");
+      return;
+    }
+
+    if (!unidadeLimpa) {
+      Alert.alert("Campo obrigatório", "Informe a unidade da meta.");
+      return;
+    }
+
+    if (
+      !Number.isFinite(objetivoNumerico) ||
+      objetivoNumerico <= 0
+    ) {
+      Alert.alert(
+        "Objetivo inválido",
+        "Informe um objetivo numérico maior que zero."
+      );
+      return;
+    }
+
+    if (
+      !Number.isFinite(progressoNumerico) ||
+      progressoNumerico < 0
+    ) {
+      Alert.alert(
+        "Progresso inválido",
+        "Informe um progresso igual ou maior que zero."
+      );
+      return;
+    }
+
+    if (progressoNumerico > objetivoNumerico) {
+      Alert.alert(
+        "Progresso acima do objetivo",
+        "O progresso não pode ultrapassar o objetivo definido."
+      );
+      return;
+    }
+
+    const dadosMeta = {
+      titulo: tituloLimpo,
+      descricao: descricaoLimpa,
+      categoria,
+      objetivo: objetivoNumerico,
+      unidade: unidadeLimpa,
+    };
+
+    if (metaEditando) {
+      atualizarMeta(metaEditando.id, dadosMeta);
+      atualizarProgressoMeta(
+        metaEditando.id,
+        progressoNumerico
+      );
+    } else {
+      adicionarMeta(dadosMeta);
+
+      /*
+       * A função adicionarMeta inicia o progresso em zero.
+       * Caso o usuário tenha informado um progresso inicial,
+       * ele poderá atualizá-lo após criar a meta.
+       */
+    }
+
+    setModalVisivel(false);
+    limparFormulario();
+  }
+
+  /*
+   * Solicita confirmação antes de remover uma meta.
    */
   function confirmarExclusao(meta: Meta) {
     Alert.alert(
       "Excluir meta",
-      `Deseja realmente excluir "${meta.titulo}"?`,
+      `Deseja realmente excluir "${meta.titulo}"? Essa ação não poderá ser desfeita.`,
       [
         {
           text: "Cancelar",
@@ -197,265 +257,198 @@ export default function MetasScreen() {
         {
           text: "Excluir",
           style: "destructive",
-          onPress: () => {
-            excluirMeta(meta.id);
-
-            if (metaEmEdicao === meta.id) {
-              limparFormulario();
-            }
-          },
+          onPress: () => excluirMeta(meta.id),
         },
       ]
     );
   }
 
   /*
-   * Atualiza o progresso sem ultrapassar o objetivo
-   * ou permitir valores negativos.
+   * Permite atualizar o progresso diretamente pelo cartão.
    */
-  function alterarProgresso(meta: Meta, operacao: "adicionar" | "remover") {
-    const incremento = obterIncremento(meta.categoria);
-
-    const novoProgresso =
-      operacao === "adicionar"
-        ? meta.progresso + incremento
-        : meta.progresso - incremento;
+  function alterarProgresso(meta: Meta, direcao: number) {
+    const novoProgresso = Math.max(
+      0,
+      Math.min(meta.progresso + direcao, meta.objetivo)
+    );
 
     atualizarProgressoMeta(meta.id, novoProgresso);
   }
 
   /*
-   * Exibe uma mensagem enquanto os dados são carregados.
+   * Exibe a tela de carregamento enquanto os dados são recuperados.
    */
   if (carregando) {
     return (
-      <SafeAreaView style={estilos.carregando}>
-        <Text style={estilos.textoCarregando}>
-          Carregando suas metas...
+      <SafeAreaView style={estilos.carregamento}>
+        <Text style={estilos.textoCarregamento}>
+          Preparando suas metas...
         </Text>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={estilos.container} edges={["top"]}>
-      <KeyboardAvoidingView
-        style={estilos.teclado}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <SafeAreaView style={estilos.tela} edges={["top"]}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={estilos.conteudo}
+        keyboardShouldPersistTaps="handled"
       >
-        <ScrollView
-          contentContainerStyle={estilos.conteudo}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Cabeçalho da tela */}
-          <View style={estilos.cabecalho}>
-            <Text style={estilos.subtitulo}>ORGANIZAÇÃO E CONSTÂNCIA</Text>
-
-            <Text style={estilos.tituloPagina}>Minhas metas</Text>
-
-            <Text style={estilos.textoApresentacao}>
-              Acompanhe seus objetivos e avance um passo de cada vez.
-            </Text>
-          </View>
-
-          {/* Resumo geral das metas */}
-          <View style={estilos.resumo}>
-            <View style={estilos.itemResumo}>
-              <Text style={estilos.numeroResumo}>{totalMetas}</Text>
-              <Text style={estilos.rotuloResumo}>Total</Text>
-            </View>
-
-            <View style={estilos.divisorResumo} />
-
-            <View style={estilos.itemResumo}>
-              <Text style={estilos.numeroResumo}>{metasPendentes}</Text>
-              <Text style={estilos.rotuloResumo}>Em andamento</Text>
-            </View>
-
-            <View style={estilos.divisorResumo} />
-
-            <View style={estilos.itemResumo}>
-              <Text style={estilos.numeroResumo}>{metasConcluidas}</Text>
-              <Text style={estilos.rotuloResumo}>Concluídas</Text>
-            </View>
-          </View>
-
-          {/* Formulário de cadastro e edição */}
-          <View style={estilos.cartaoFormulario}>
-            <Text style={estilos.tituloSecao}>
-              {metaEmEdicao ? "Editar meta" : "Nova meta"}
-            </Text>
-
-            <Text style={estilos.rotuloCampo}>Título</Text>
-
-            <TextInput
-              style={estilos.campo}
-              placeholder="Ex.: Beber mais água"
-              placeholderTextColor={CORES.textoSecundario}
-              value={titulo}
-              onChangeText={setTitulo}
-              maxLength={60}
-            />
-
-            <Text style={estilos.rotuloCampo}>Descrição</Text>
-
-            <TextInput
-              style={[estilos.campo, estilos.campoMultilinha]}
-              placeholder="Descreva seu objetivo..."
-              placeholderTextColor={CORES.textoSecundario}
-              value={descricao}
-              onChangeText={setDescricao}
-              multiline
-              maxLength={180}
-              textAlignVertical="top"
-            />
-
-            <Text style={estilos.rotuloCampo}>Categoria</Text>
-
-            <View style={estilos.listaCategorias}>
-              {CATEGORIAS.map((item) => {
-                const selecionada = categoria === item.valor;
-
-                return (
-                  <Pressable
-                    key={item.valor}
-                    style={[
-                      estilos.botaoCategoria,
-                      selecionada && estilos.categoriaSelecionada,
-                    ]}
-                    onPress={() => setCategoria(item.valor)}
-                  >
-                    <Text
-                      style={[
-                        estilos.textoCategoria,
-                        selecionada && estilos.textoCategoriaSelecionada,
-                      ]}
-                    >
-                      {item.titulo}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View style={estilos.linhaCampos}>
-              <View style={estilos.campoMetade}>
-                <Text style={estilos.rotuloCampo}>Objetivo</Text>
-
-                <TextInput
-                  style={estilos.campo}
-                  placeholder="Ex.: 2000"
-                  placeholderTextColor={CORES.textoSecundario}
-                  value={objetivo}
-                  onChangeText={setObjetivo}
-                  keyboardType="number-pad"
-                />
-              </View>
-
-              <View style={estilos.campoMetade}>
-                <Text style={estilos.rotuloCampo}>Unidade</Text>
-
-                <TextInput
-                  style={estilos.campo}
-                  placeholder="Ex.: ml, horas..."
-                  placeholderTextColor={CORES.textoSecundario}
-                  value={unidade}
-                  onChangeText={setUnidade}
-                  maxLength={15}
-                />
-              </View>
-            </View>
-
+        {/* Cabeçalho da tela e botão de retorno. */}
+        <View style={estilos.cabecalho}>
+          <View style={estilos.linhaCabecalho}>
             <Pressable
-              style={estilos.botaoSalvar}
-              onPress={salvarMeta}
+              style={estilos.botaoVoltar}
+              onPress={() => router.back()}
             >
-              <Text style={estilos.textoBotaoSalvar}>
-                {metaEmEdicao ? "Salvar alterações" : "Cadastrar meta"}
-              </Text>
+              <Text style={estilos.textoVoltar}>‹</Text>
             </Pressable>
 
-            {metaEmEdicao && (
-              <Pressable
-                style={estilos.botaoCancelar}
-                onPress={limparFormulario}
-              >
-                <Text style={estilos.textoBotaoCancelar}>
-                  Cancelar edição
-                </Text>
-              </Pressable>
-            )}
+            <View style={estilos.identificacao}>
+              <Text style={estilos.nomeAplicativo}>LifeStyle</Text>
+              <Text style={estilos.subtituloAplicativo}>
+                ORGANIZE SUA EVOLUÇÃO
+              </Text>
+            </View>
           </View>
 
-          {/* Lista de metas cadastradas */}
-          <View style={estilos.secaoMetas}>
-            <Text style={estilos.tituloSecao}>Seus objetivos</Text>
+          <Text style={estilos.tituloPrincipal}>
+            Minhas metas
+          </Text>
 
-            {metas.length === 0 ? (
-              <View style={estilos.estadoVazio}>
-                <Text style={estilos.tituloVazio}>
-                  Nenhuma meta cadastrada
-                </Text>
+          <Text style={estilos.textoAuxiliar}>
+            Pequenos passos, grandes conquistas.
+          </Text>
+        </View>
 
-                <Text style={estilos.textoVazio}>
-                  Crie sua primeira meta e comece a acompanhar seu progresso.
-                </Text>
-              </View>
-            ) : (
-              metas.map((meta) => {
+        {/* Resumo quantitativo das metas. */}
+        <View style={estilos.gradeResumo}>
+          <View style={estilos.cartaoResumo}>
+            <Text style={estilos.rotuloResumo}>EM ANDAMENTO</Text>
+            <Text style={estilos.valorResumo}>
+              {resumo.ativas}
+            </Text>
+            <Text style={estilos.legendaResumo}>
+              Metas ativas
+            </Text>
+          </View>
+
+          <View style={estilos.cartaoResumo}>
+            <Text style={estilos.rotuloResumo}>CONCLUÍDAS</Text>
+            <Text style={estilos.valorResumo}>
+              {resumo.concluidas}
+            </Text>
+            <Text style={estilos.legendaResumo}>
+              Objetivos alcançados
+            </Text>
+          </View>
+        </View>
+
+        {/* Filtros para organizar as metas por categoria. */}
+        <View style={estilos.secao}>
+          <Text style={estilos.tituloSecao}>Categorias</Text>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={estilos.listaFiltros}
+          >
+            {filtros.map((item) => {
+              const selecionado = filtro === item.valor;
+
+              return (
+                <Pressable
+                  key={item.valor}
+                  style={[
+                    estilos.botaoFiltro,
+                    selecionado && estilos.filtroSelecionado,
+                  ]}
+                  onPress={() => setFiltro(item.valor)}
+                >
+                  <Text
+                    style={[
+                      estilos.textoFiltro,
+                      selecionado && estilos.textoFiltroSelecionado,
+                    ]}
+                  >
+                    {item.titulo}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        {/* Lista de metas cadastradas. */}
+        <View style={estilos.secao}>
+          <View style={estilos.linhaSecao}>
+            <View>
+              <Text style={estilos.tituloSecao}>Seus objetivos</Text>
+              <Text style={estilos.textoSecao}>
+                {metasFiltradas.length} meta(s) encontrada(s)
+              </Text>
+            </View>
+          </View>
+
+          {metasFiltradas.length === 0 ? (
+            <View style={estilos.estadoVazio}>
+              <Text style={estilos.tituloVazio}>
+                Nenhuma meta encontrada
+              </Text>
+
+              <Text style={estilos.textoVazio}>
+                Cadastre um objetivo ou escolha outra categoria.
+              </Text>
+            </View>
+          ) : (
+            <View style={estilos.listaMetas}>
+              {metasFiltradas.map((meta) => {
                 const percentual =
                   meta.objetivo > 0
                     ? Math.min(
-                        100,
-                        Math.round((meta.progresso / meta.objetivo) * 100)
+                        Math.round(
+                          (meta.progresso / meta.objetivo) * 100
+                        ),
+                        100
                       )
                     : 0;
 
-                const incremento = obterIncremento(meta.categoria);
-
                 return (
                   <View key={meta.id} style={estilos.cartaoMeta}>
-                    <View style={estilos.linhaTituloMeta}>
-                      <View style={estilos.informacoesMeta}>
-                        <Text style={estilos.categoriaMeta}>
-                          {CATEGORIAS.find(
-                            (item) => item.valor === meta.categoria
-                          )?.titulo ?? "Geral"}
-                        </Text>
-
+                    <View style={estilos.linhaMeta}>
+                      <View style={estilos.conteudoMeta}>
                         <Text style={estilos.tituloMeta}>
                           {meta.titulo}
                         </Text>
+
+                        <Text style={estilos.categoriaMeta}>
+                          {nomeCategoria(meta.categoria).toUpperCase()}
+                        </Text>
                       </View>
 
-                      {meta.concluida && (
-                        <View style={estilos.seloConcluida}>
-                          <Text style={estilos.textoSelo}>
-                            Concluída
-                          </Text>
-                        </View>
-                      )}
+                      <View
+                        style={[
+                          estilos.seloStatus,
+                          meta.concluida && estilos.seloConcluido,
+                        ]}
+                      >
+                        <Text style={estilos.textoStatus}>
+                          {meta.concluida
+                            ? "Concluída"
+                            : "Em andamento"}
+                        </Text>
+                      </View>
                     </View>
 
-                    {!!meta.descricao && (
+                    {meta.descricao.length > 0 && (
                       <Text style={estilos.descricaoMeta}>
                         {meta.descricao}
                       </Text>
                     )}
 
-                    <View style={estilos.linhaProgresso}>
-                      <Text style={estilos.textoProgresso}>
-                        {meta.progresso} / {meta.objetivo} {meta.unidade}
-                      </Text>
-
-                      <Text style={estilos.percentual}>
-                        {percentual}%
-                      </Text>
-                    </View>
-
-                    {/* Barra visual de progresso */}
-                    <View style={estilos.fundoBarra}>
+                    {/* Progresso visual da meta. */}
+                    <View style={estilos.trilhoProgresso}>
                       <View
                         style={[
                           estilos.barraProgresso,
@@ -464,459 +457,734 @@ export default function MetasScreen() {
                       />
                     </View>
 
-                    {/* Controles para atualizar o progresso */}
-                    {!meta.concluida && (
-                      <View style={estilos.controlesProgresso}>
-                        <Text style={estilos.rotuloControle}>
-                          Atualizar progresso
-                        </Text>
-
-                        <View style={estilos.botoesProgresso}>
-                          <Pressable
-                            style={estilos.botaoProgresso}
-                            onPress={() =>
-                              alterarProgresso(meta, "remover")
-                            }
-                          >
-                            <Text style={estilos.textoBotaoProgresso}>−</Text>
-                          </Pressable>
-
-                          <Text style={estilos.incremento}>
-                            +{incremento} {meta.unidade}
-                          </Text>
-
-                          <Pressable
-                            style={estilos.botaoProgresso}
-                            onPress={() =>
-                              alterarProgresso(meta, "adicionar")
-                            }
-                          >
-                            <Text style={estilos.textoBotaoProgresso}>+</Text>
-                          </Pressable>
-                        </View>
-                      </View>
-                    )}
-
-                    {/* Data e ações da meta */}
-                    <View style={estilos.rodapeMeta}>
-                      <Text style={estilos.dataMeta}>
-                        Criada em {formatarData(meta.criadaEm)}
+                    <View style={estilos.linhaProgresso}>
+                      <Text style={estilos.percentualMeta}>
+                        {percentual}% concluído
                       </Text>
 
-                      <View style={estilos.acoesMeta}>
-                        <Pressable
-                          onPress={() => iniciarEdicao(meta)}
-                        >
-                          <Text style={estilos.acaoEditar}>Editar</Text>
-                        </Pressable>
+                      <Text style={estilos.valorProgresso}>
+                        {meta.progresso} / {meta.objetivo}{" "}
+                        {meta.unidade}
+                      </Text>
+                    </View>
 
-                        <Pressable
-                          onPress={() => confirmarExclusao(meta)}
-                        >
-                          <Text style={estilos.acaoExcluir}>Excluir</Text>
-                        </Pressable>
-                      </View>
+                    <Text style={estilos.dataMeta}>
+                      Criada em {formatarData(meta.criadaEm)}
+                    </Text>
+
+                    {/* Controles para atualizar e administrar a meta. */}
+                    <View style={estilos.acoesMeta}>
+                      <Pressable
+                        style={estilos.botaoAcao}
+                        onPress={() => alterarProgresso(meta, 1)}
+                        disabled={meta.concluida}
+                      >
+                        <Text style={estilos.textoAcao}>
+                          +1
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        style={estilos.botaoAcao}
+                        onPress={() => alterarProgresso(meta, -1)}
+                        disabled={meta.progresso <= 0}
+                      >
+                        <Text style={estilos.textoAcao}>
+                          -1
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        style={estilos.botaoAcao}
+                        onPress={() => abrirEdicao(meta)}
+                      >
+                        <Text style={estilos.textoAcao}>
+                          Editar
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        style={estilos.botaoExcluir}
+                        onPress={() => confirmarExclusao(meta)}
+                      >
+                        <Text style={estilos.textoExcluir}>
+                          Excluir
+                        </Text>
+                      </Pressable>
                     </View>
                   </View>
                 );
-              })
-            )}
+              })}
+            </View>
+          )}
+        </View>
+
+        {/* Botão principal para criar uma nova meta. */}
+        <Pressable
+          style={estilos.botaoAdicionar}
+          onPress={abrirCadastro}
+        >
+          <Text style={estilos.textoBotaoAdicionar}>
+            + Criar nova meta
+          </Text>
+        </Pressable>
+
+        {/* Mensagem de erro do armazenamento, quando existir. */}
+        {erro !== null && (
+          <View style={estilos.avisoErro}>
+            <Text style={estilos.textoErro}>{erro}</Text>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+        )}
+
+        <Text style={estilos.rodape}>
+          Consistência se constrói um dia de cada vez.
+        </Text>
+      </ScrollView>
+
+      {/* Formulário em janela sobreposta para cadastro e edição. */}
+      <Modal
+        visible={modalVisivel}
+        animationType="slide"
+        transparent
+        onRequestClose={() => {
+          setModalVisivel(false);
+          limparFormulario();
+        }}
+      >
+        <KeyboardAvoidingView
+          style={estilos.fundoModal}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <View style={estilos.conteudoModal}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={estilos.cabecalhoModal}>
+                <Text style={estilos.tituloModal}>
+                  {metaEditando ? "Editar meta" : "Nova meta"}
+                </Text>
+
+                <Pressable
+                  onPress={() => {
+                    setModalVisivel(false);
+                    limparFormulario();
+                  }}
+                >
+                  <Text style={estilos.fecharModal}>✕</Text>
+                </Pressable>
+              </View>
+
+              <Text style={estilos.rotuloCampo}>
+                Título da meta
+              </Text>
+
+              <TextInput
+                style={estilos.campo}
+                placeholder="Ex.: Estudar programação"
+                placeholderTextColor={cores.textoSecundario}
+                value={titulo}
+                onChangeText={setTitulo}
+                maxLength={60}
+              />
+
+              <Text style={estilos.rotuloCampo}>
+                Descrição
+              </Text>
+
+              <TextInput
+                style={[estilos.campo, estilos.campoMultilinha]}
+                placeholder="Descreva seu objetivo..."
+                placeholderTextColor={cores.textoSecundario}
+                value={descricao}
+                onChangeText={setDescricao}
+                multiline
+                maxLength={180}
+              />
+
+              <Text style={estilos.rotuloCampo}>
+                Categoria
+              </Text>
+
+              <View style={estilos.opcoesCategoria}>
+                {categorias.map((item) => (
+                  <Pressable
+                    key={item.valor}
+                    style={[
+                      estilos.opcaoCategoria,
+                      categoria === item.valor &&
+                        estilos.opcaoCategoriaSelecionada,
+                    ]}
+                    onPress={() => setCategoria(item.valor)}
+                  >
+                    <Text
+                      style={[
+                        estilos.textoOpcaoCategoria,
+                        categoria === item.valor &&
+                          estilos.textoOpcaoSelecionada,
+                      ]}
+                    >
+                      {item.titulo}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              <Text style={estilos.rotuloCampo}>
+                Objetivo numérico
+              </Text>
+
+              <TextInput
+                style={estilos.campo}
+                placeholder="Ex.: 10"
+                placeholderTextColor={cores.textoSecundario}
+                value={objetivo}
+                onChangeText={setObjetivo}
+                keyboardType="decimal-pad"
+              />
+
+              <Text style={estilos.rotuloCampo}>
+                Unidade de medida
+              </Text>
+
+              <TextInput
+                style={estilos.campo}
+                placeholder="Ex.: horas, litros, dias"
+                placeholderTextColor={cores.textoSecundario}
+                value={unidade}
+                onChangeText={setUnidade}
+                maxLength={20}
+              />
+
+              {metaEditando !== null && (
+                <>
+                  <Text style={estilos.rotuloCampo}>
+                    Progresso atual
+                  </Text>
+
+                  <TextInput
+                    style={estilos.campo}
+                    placeholder="Ex.: 5"
+                    placeholderTextColor={cores.textoSecundario}
+                    value={progresso}
+                    onChangeText={setProgresso}
+                    keyboardType="decimal-pad"
+                  />
+                </>
+              )}
+
+              <Pressable
+                style={estilos.botaoSalvar}
+                onPress={salvarFormulario}
+              >
+                <Text style={estilos.textoBotaoSalvar}>
+                  {metaEditando
+                    ? "Salvar alterações"
+                    : "Cadastrar meta"}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={estilos.botaoCancelar}
+                onPress={() => {
+                  setModalVisivel(false);
+                  limparFormulario();
+                }}
+              >
+                <Text style={estilos.textoCancelar}>
+                  Cancelar
+                </Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 /*
- * Estilização da tela de Metas.
- * Mantém a identidade visual escura e verde do LifeStyle.
+ * Estilos da tela de metas.
+ * Todas as cores e medidas utilizam o tema central do aplicativo.
  */
 const estilos = StyleSheet.create({
-  container: {
+  tela: {
     flex: 1,
-    backgroundColor: CORES.fundo,
+    backgroundColor: cores.fundo,
   },
 
-  teclado: {
+  carregamento: {
     flex: 1,
+    backgroundColor: cores.fundo,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  textoCarregamento: {
+    color: cores.texto,
+    fontSize: 16,
   },
 
   conteudo: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingHorizontal: espacamento.grande,
+    paddingTop: espacamento.medio,
     paddingBottom: 40,
   },
 
-  carregando: {
-    flex: 1,
-    backgroundColor: CORES.fundo,
+  cabecalho: {
+    marginBottom: espacamento.grande,
+  },
+
+  linhaCabecalho: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 30,
+  },
+
+  botaoVoltar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: cores.superficie,
+    borderWidth: 1,
+    borderColor: cores.borda,
     alignItems: "center",
     justifyContent: "center",
+    marginRight: 12,
   },
 
-  textoCarregando: {
-    color: CORES.texto,
-    fontSize: 15,
+  textoVoltar: {
+    color: cores.verdeClaro,
+    fontSize: 30,
+    lineHeight: 34,
   },
 
-  /* Cabeçalho */
-  cabecalho: {
-    marginBottom: 22,
+  identificacao: {
+    flex: 1,
   },
 
-  subtitulo: {
-    color: CORES.verdeClaro,
-    fontSize: 11,
+  nomeAplicativo: {
+    color: cores.texto,
+    fontSize: 20,
+    fontWeight: "800",
+  },
+
+  subtituloAplicativo: {
+    color: cores.verdeClaro,
+    fontSize: 9,
     fontWeight: "700",
     letterSpacing: 1.5,
-    marginBottom: 8,
-  },
-
-  tituloPagina: {
-    color: CORES.texto,
-    fontSize: 29,
-    fontWeight: "700",
-  },
-
-  textoApresentacao: {
-    color: CORES.textoSecundario,
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 7,
-  },
-
-  /* Resumo */
-  resumo: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    backgroundColor: CORES.superficie,
-    borderWidth: 1,
-    borderColor: CORES.borda,
-    borderRadius: 15,
-    paddingVertical: 17,
-    marginBottom: 22,
-  },
-
-  itemResumo: {
-    flex: 1,
-    alignItems: "center",
-  },
-
-  numeroResumo: {
-    color: CORES.verdeClaro,
-    fontSize: 23,
-    fontWeight: "700",
-  },
-
-  rotuloResumo: {
-    color: CORES.textoSecundario,
-    fontSize: 11,
-    marginTop: 4,
-    textAlign: "center",
-  },
-
-  divisorResumo: {
-    width: 1,
-    height: 34,
-    backgroundColor: CORES.borda,
-  },
-
-  /* Formulário */
-  cartaoFormulario: {
-    backgroundColor: CORES.superficie,
-    borderWidth: 1,
-    borderColor: CORES.borda,
-    borderRadius: 16,
-    padding: 17,
-    marginBottom: 28,
-  },
-
-  tituloSecao: {
-    color: CORES.texto,
-    fontSize: 19,
-    fontWeight: "700",
-    marginBottom: 17,
-  },
-
-  rotuloCampo: {
-    color: CORES.texto,
-    fontSize: 13,
-    fontWeight: "600",
-    marginBottom: 8,
-  },
-
-  campo: {
-    backgroundColor: CORES.superficieClara,
-    borderWidth: 1,
-    borderColor: CORES.borda,
-    borderRadius: 10,
-    color: CORES.texto,
-    fontSize: 14,
-    paddingHorizontal: 13,
-    paddingVertical: 12,
-    marginBottom: 15,
-  },
-
-  campoMultilinha: {
-    minHeight: 75,
-  },
-
-  listaCategorias: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 16,
-  },
-
-  botaoCategoria: {
-    borderWidth: 1,
-    borderColor: CORES.borda,
-    backgroundColor: CORES.superficieClara,
-    borderRadius: 9,
-    paddingHorizontal: 15,
-    paddingVertical: 9,
-  },
-
-  categoriaSelecionada: {
-    backgroundColor: CORES.verde,
-    borderColor: CORES.verde,
-  },
-
-  textoCategoria: {
-    color: CORES.textoSecundario,
-    fontSize: 12,
-    fontWeight: "600",
-  },
-
-  textoCategoriaSelecionada: {
-    color: "#FFFFFF",
-  },
-
-  linhaCampos: {
-    flexDirection: "row",
-    gap: 12,
-  },
-
-  campoMetade: {
-    flex: 1,
-  },
-
-  botaoSalvar: {
-    backgroundColor: CORES.verde,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 14,
     marginTop: 3,
   },
 
-  textoBotaoSalvar: {
-    color: "#FFFFFF",
-    fontSize: 14,
+  tituloPrincipal: {
+    color: cores.texto,
+    fontSize: 29,
+    fontWeight: "800",
+  },
+
+  textoAuxiliar: {
+    color: cores.textoSecundario,
+    fontSize: 13,
+    marginTop: 7,
+  },
+
+  gradeResumo: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+
+  cartaoResumo: {
+    flex: 1,
+    backgroundColor: cores.superficieClara,
+    borderWidth: 1,
+    borderColor: cores.borda,
+    borderRadius: arredondamento.grande,
+    padding: espacamento.medio,
+  },
+
+  rotuloResumo: {
+    color: cores.textoSecundario,
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 1,
+  },
+
+  valorResumo: {
+    color: cores.verdeClaro,
+    fontSize: 34,
+    fontWeight: "800",
+    marginTop: 8,
+  },
+
+  legendaResumo: {
+    color: cores.textoSecundario,
+    fontSize: 10,
+    marginTop: 3,
+  },
+
+  secao: {
+    marginTop: 30,
+  },
+
+  tituloSecao: {
+    color: cores.texto,
+    fontSize: 19,
     fontWeight: "700",
   },
 
-  botaoCancelar: {
-    alignItems: "center",
-    paddingVertical: 12,
+  textoSecao: {
+    color: cores.textoSecundario,
+    fontSize: 11,
     marginTop: 5,
   },
 
-  textoBotaoCancelar: {
-    color: CORES.textoSecundario,
-    fontSize: 13,
+  listaFiltros: {
+    gap: 8,
+    paddingVertical: 14,
+  },
+
+  botaoFiltro: {
+    backgroundColor: cores.superficie,
+    borderWidth: 1,
+    borderColor: cores.borda,
+    borderRadius: 20,
+    paddingHorizontal: 17,
+    paddingVertical: 10,
+  },
+
+  filtroSelecionado: {
+    backgroundColor: cores.verde,
+    borderColor: cores.verde,
+  },
+
+  textoFiltro: {
+    color: cores.textoSecundario,
+    fontSize: 11,
     fontWeight: "600",
   },
 
-  /* Lista de metas */
-  secaoMetas: {
-    marginBottom: 10,
+  textoFiltroSelecionado: {
+    color: cores.branco,
   },
 
-  estadoVazio: {
-    backgroundColor: CORES.superficie,
-    borderWidth: 1,
-    borderColor: CORES.borda,
-    borderRadius: 14,
-    padding: 22,
+  linhaSecao: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
   },
 
-  tituloVazio: {
-    color: CORES.texto,
-    fontSize: 15,
-    fontWeight: "700",
-    marginBottom: 7,
-  },
-
-  textoVazio: {
-    color: CORES.textoSecundario,
-    fontSize: 13,
-    lineHeight: 19,
-    textAlign: "center",
+  listaMetas: {
+    gap: 13,
+    marginTop: 15,
   },
 
   cartaoMeta: {
-    backgroundColor: CORES.superficie,
+    backgroundColor: cores.superficie,
     borderWidth: 1,
-    borderColor: CORES.borda,
-    borderRadius: 15,
-    padding: 16,
-    marginBottom: 13,
+    borderColor: cores.borda,
+    borderRadius: arredondamento.grande,
+    padding: espacamento.medio,
   },
 
-  linhaTituloMeta: {
+  linhaMeta: {
     flexDirection: "row",
-    alignItems: "flex-start",
     justifyContent: "space-between",
+    alignItems: "flex-start",
     gap: 10,
   },
 
-  informacoesMeta: {
+  conteudoMeta: {
     flex: 1,
   },
 
-  categoriaMeta: {
-    color: CORES.verdeClaro,
-    fontSize: 10,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 1,
-    marginBottom: 5,
-  },
-
   tituloMeta: {
-    color: CORES.texto,
-    fontSize: 17,
+    color: cores.texto,
+    fontSize: 16,
     fontWeight: "700",
   },
 
-  seloConcluida: {
-    backgroundColor: "#243B25",
-    borderRadius: 7,
-    paddingHorizontal: 9,
+  categoriaMeta: {
+    color: cores.verdeClaro,
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1,
+    marginTop: 7,
+  },
+
+  seloStatus: {
+    backgroundColor: cores.superficieClara,
+    borderRadius: 15,
+    paddingHorizontal: 10,
     paddingVertical: 6,
   },
 
-  textoSelo: {
-    color: CORES.verdeClaro,
-    fontSize: 10,
+  seloConcluido: {
+    borderWidth: 1,
+    borderColor: cores.verde,
+  },
+
+  textoStatus: {
+    color: cores.verdeClaro,
+    fontSize: 9,
     fontWeight: "700",
   },
 
   descricaoMeta: {
-    color: CORES.textoSecundario,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 9,
+    color: cores.textoSecundario,
+    fontSize: 11,
+    lineHeight: 18,
+    marginTop: 12,
+  },
+
+  trilhoProgresso: {
+    height: 8,
+    backgroundColor: cores.borda,
+    borderRadius: 8,
+    overflow: "hidden",
+    marginTop: 20,
+  },
+
+  barraProgresso: {
+    height: "100%",
+    backgroundColor: cores.verde,
+    borderRadius: 8,
   },
 
   linhaProgresso: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginTop: 17,
-    marginBottom: 9,
+    marginTop: 9,
   },
 
-  textoProgresso: {
-    color: CORES.textoSecundario,
-    fontSize: 12,
-  },
-
-  percentual: {
-    color: CORES.verdeClaro,
-    fontSize: 13,
+  percentualMeta: {
+    color: cores.verdeClaro,
+    fontSize: 10,
     fontWeight: "700",
   },
 
-  fundoBarra: {
-    height: 8,
-    backgroundColor: CORES.superficieClara,
-    borderRadius: 10,
-    overflow: "hidden",
-  },
-
-  barraProgresso: {
-    height: "100%",
-    backgroundColor: CORES.verde,
-    borderRadius: 10,
-  },
-
-  /* Controles de progresso */
-  controlesProgresso: {
-    marginTop: 16,
-  },
-
-  rotuloControle: {
-    color: CORES.textoSecundario,
-    fontSize: 11,
-    marginBottom: 9,
-  },
-
-  botoesProgresso: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-
-  botaoProgresso: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    backgroundColor: CORES.superficieClara,
-    borderWidth: 1,
-    borderColor: CORES.borda,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  textoBotaoProgresso: {
-    color: CORES.verdeClaro,
-    fontSize: 22,
-    fontWeight: "600",
-    lineHeight: 25,
-  },
-
-  incremento: {
-    color: CORES.textoSecundario,
-    fontSize: 12,
-  },
-
-  /* Rodapé e ações */
-  rodapeMeta: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderTopWidth: 1,
-    borderTopColor: CORES.borda,
-    marginTop: 16,
-    paddingTop: 13,
-    gap: 8,
+  valorProgresso: {
+    color: cores.textoSecundario,
+    fontSize: 10,
   },
 
   dataMeta: {
-    color: CORES.textoSecundario,
-    fontSize: 10,
+    color: cores.textoSecundario,
+    fontSize: 9,
+    marginTop: 12,
   },
 
   acoesMeta: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: 15,
+    gap: 8,
+    marginTop: 15,
+    paddingTop: 13,
+    borderTopWidth: 1,
+    borderTopColor: cores.borda,
   },
 
-  acaoEditar: {
-    color: CORES.verdeClaro,
-    fontSize: 12,
+  botaoAcao: {
+    backgroundColor: cores.superficieClara,
+    borderRadius: arredondamento.pequeno,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+  },
+
+  textoAcao: {
+    color: cores.verdeClaro,
+    fontSize: 11,
     fontWeight: "700",
   },
 
-  acaoExcluir: {
-    color: CORES.vermelho,
+  botaoExcluir: {
+    backgroundColor: "#351D1D",
+    borderRadius: arredondamento.pequeno,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+  },
+
+  textoExcluir: {
+    color: cores.erro,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+
+  estadoVazio: {
+    backgroundColor: cores.superficie,
+    borderRadius: arredondamento.grande,
+    borderWidth: 1,
+    borderColor: cores.borda,
+    padding: 25,
+    alignItems: "center",
+    marginTop: 15,
+  },
+
+  tituloVazio: {
+    color: cores.texto,
+    fontSize: 15,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+
+  textoVazio: {
+    color: cores.textoSecundario,
+    fontSize: 11,
+    textAlign: "center",
+    lineHeight: 18,
+    marginTop: 8,
+  },
+
+  botaoAdicionar: {
+    backgroundColor: cores.verde,
+    borderRadius: arredondamento.medio,
+    padding: 17,
+    alignItems: "center",
+    marginTop: 25,
+  },
+
+  textoBotaoAdicionar: {
+    color: cores.branco,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+
+  avisoErro: {
+    backgroundColor: "#351D1D",
+    borderRadius: arredondamento.pequeno,
+    padding: espacamento.medio,
+    marginTop: 20,
+  },
+
+  textoErro: {
+    color: cores.erro,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+
+  rodape: {
+    color: cores.textoSecundario,
+    fontSize: 10,
+    textAlign: "center",
+    marginTop: 30,
+  },
+
+  fundoModal: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.78)",
+    justifyContent: "flex-end",
+  },
+
+  conteudoModal: {
+    backgroundColor: cores.superficie,
+    borderTopLeftRadius: 25,
+    borderTopRightRadius: 25,
+    borderWidth: 1,
+    borderColor: cores.borda,
+    paddingHorizontal: espacamento.grande,
+    paddingTop: 25,
+    paddingBottom: 35,
+    maxHeight: "90%",
+  },
+
+  cabecalhoModal: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 24,
+  },
+
+  tituloModal: {
+    color: cores.texto,
+    fontSize: 22,
+    fontWeight: "800",
+  },
+
+  fecharModal: {
+    color: cores.textoSecundario,
+    fontSize: 22,
+    padding: 5,
+  },
+
+  rotuloCampo: {
+    color: cores.verdeClaro,
     fontSize: 12,
     fontWeight: "700",
+    marginBottom: 8,
+    marginTop: 16,
+  },
+
+  campo: {
+    backgroundColor: cores.fundo,
+    borderWidth: 1,
+    borderColor: cores.borda,
+    borderRadius: arredondamento.pequeno,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    color: cores.texto,
+    fontSize: 13,
+  },
+
+  campoMultilinha: {
+    minHeight: 85,
+    textAlignVertical: "top",
+  },
+
+  opcoesCategoria: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+
+  opcaoCategoria: {
+    borderWidth: 1,
+    borderColor: cores.borda,
+    backgroundColor: cores.fundo,
+    borderRadius: 18,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+  },
+
+  opcaoCategoriaSelecionada: {
+    backgroundColor: cores.verde,
+    borderColor: cores.verde,
+  },
+
+  textoOpcaoCategoria: {
+    color: cores.textoSecundario,
+    fontSize: 11,
+    fontWeight: "600",
+  },
+
+  textoOpcaoSelecionada: {
+    color: cores.branco,
+  },
+
+  botaoSalvar: {
+    backgroundColor: cores.verde,
+    borderRadius: arredondamento.medio,
+    padding: 16,
+    alignItems: "center",
+    marginTop: 28,
+  },
+
+  textoBotaoSalvar: {
+    color: cores.branco,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+
+  botaoCancelar: {
+    padding: 14,
+    alignItems: "center",
+  },
+
+  textoCancelar: {
+    color: cores.textoSecundario,
+    fontSize: 12,
+    fontWeight: "600",
   },
 });
