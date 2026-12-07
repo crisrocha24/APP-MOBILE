@@ -1,4 +1,4 @@
-# 🌿 LifeStyle
+#  LifeStyle
 ### Cuide de você. Conquiste mais.
 
 O **LifeStyle** é um aplicativo desenvolvido para auxiliar no acompanhamento de hábitos diários, organização de metas pessoais e controle da evolução individual.
@@ -7,7 +7,7 @@ A proposta é reunir, em um único lugar, ferramentas simples e intuitivas para 
 
 Desenvolvido com **React Native, Expo e TypeScript**, o projeto tem foco em organização, usabilidade, componentização e persistência local de dados.
 
-## 🚀 Demonstração online
+##  Demonstração online
 
 **Acesse o LifeStyle:**  
 https://crisrocha24.github.io/APP-MOBILE/
@@ -17,7 +17,7 @@ https://github.com/crisrocha24/APP-MOBILE
 
 A versão web foi construída utilizando o Expo e publicada por meio do GitHub Pages.
 
-## 📌 Sobre o projeto
+##  Sobre o projeto
 
 O LifeStyle surgiu da ideia de criar uma ferramenta prática para acompanhar hábitos e incentivar uma rotina mais organizada.
 
@@ -25,7 +25,7 @@ O aplicativo possui interface com tema escuro e tons de verde, navegação entre
 
 O desenvolvimento também representa uma oportunidade de aplicar, na prática, conceitos de programação, organização de código e desenvolvimento de aplicações mobile.
 
-## ✨ Funcionalidades
+##  Funcionalidades
 
 - **Painel inicial:** visualização de informações e resumos dos registros diários.
 - **Controle de água:** registro da quantidade de água consumida.
@@ -36,7 +36,7 @@ O desenvolvimento também representa uma oportunidade de aplicar, na prática, c
 - **Perfil:** edição do nome, inclusão e remoção de foto e identificação do perfil.
 - **Persistência de dados:** armazenamento local para manter as informações entre as sessões.
 
-## 🛠️ Tecnologias utilizadas
+##  Tecnologias utilizadas
 
 | Tecnologia | Aplicação |
 |---|---|
@@ -50,7 +50,7 @@ O desenvolvimento também representa uma oportunidade de aplicar, na prática, c
 | Expo Image Manipulator | Manipulação de imagens |
 | Expo Clipboard | Cópia de informações |
 
-## 📂 Estrutura do projeto
+##  Estrutura do projeto
 
 ```text
 APP-MOBILE/
@@ -91,7 +91,7 @@ APP-MOBILE/
 └── README.md
 ```
 
-## ⚙️ Como executar o projeto
+##  Como executar o projeto
 
 ### 1. Pré-requisitos
 
@@ -130,7 +130,7 @@ Para iniciar o ambiente de desenvolvimento Expo:
 npx expo start
 ```
 
-## 🏗️ Organização e arquitetura
+##  Organização e arquitetura
 
 O projeto utiliza uma organização por responsabilidades, facilitando a manutenção e evolução do código.
 
@@ -142,7 +142,7 @@ O projeto utiliza uma organização por responsabilidades, facilitando a manuten
 - **assets:** armazena os recursos visuais.
 - **scripts:** contém o auxiliar utilizado no processo de publicação.
 
-## 💾 Persistência de dados
+##  Persistência de dados
 
 O LifeStyle utiliza **AsyncStorage** para armazenar localmente as informações cadastradas.
 
@@ -150,7 +150,7 @@ Essa abordagem permite manter os registros entre as sessões no mesmo ambiente d
 
 A aplicação não possui, nesta versão, sincronização de dados entre dispositivos.
 
-## 🌐 Publicação web
+##  Publicação web
 
 A versão web é gerada por meio do comando:
 
@@ -166,13 +166,13 @@ npm run deploy
 
 O processo utiliza o pacote `gh-pages` e uma configuração auxiliar para incluir os recursos necessários à publicação.
 
-## 📍 Status do projeto
+##  Status do projeto
 
 **Em desenvolvimento.**
 
 O LifeStyle já possui uma versão web publicada e continua em evolução, com melhorias de interface, implementação de funcionalidades, organização do código e documentação.
 
-## 🎯 Objetivos de desenvolvimento
+##  Objetivos de desenvolvimento
 
 Este projeto faz parte da minha jornada de aprendizado em Ciência da Computação e desenvolvimento de software.
 
@@ -190,4 +190,4 @@ Sua construção permite aplicar na prática conhecimentos relacionados a:
 
 ---
 
-**LifeStyle — Cuide de você. Conquiste mais.** 🌿
+**LifeStyle — Cuide de você. Conquiste mais.** 
